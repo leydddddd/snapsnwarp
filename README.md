@@ -15,9 +15,10 @@ An interactive, zero-dependency browser lab for exploring **temporal depth repro
 
 Most games brute-force render 100% of every frame from scratch, even when 90% of the screen barely changed. **Snapshot & Warp** makes modern temporal rendering techniques visible and touchable right in the browser:
 
-1. **Shutter Snap (Color + Depth):** Captures a 2.5D snapshot of the static scene (a stone half-wall with a tree jutting out behind it) along with its linear depth buffer.
-2. **Depth Reprojection (Warp):** Shifts saved pixels into the new camera viewpoint using depth math—reusing 80–95%+ of the frame without re-rendering.
-3. **Disocclusion Supplementing:** Only renders newly revealed slivers behind foreground edges (like the tree trunk peeking out behind the half-wall).
+1. **Dual Synced Live Viewports:** Compare **Warp Only (Raw Holes)** or **Full Live Render (100% Brute Force)** on the left directly against **Snapshot + Supplement** on the right in real time.
+2. **Shutter Snap + 2-Layer Ready-State LDI:** Captures the front 2.5D surface (**Layer 1**) plus an optional hidden **Layer 2** behind foreground objects (like the tree trunk behind the half-wall) so peeking surfaces hidden geometry straight from memory with **0 raycasts** (demonstrating the **2× RAM vs. Compute** tradeoff live).
+3. **Depth Reprojection (Warp):** Shifts saved pixels into the new camera viewpoint using depth math—reusing 80–95%+ of the frame without re-rendering.
+4. **Disocclusion Supplementing:** Only renders newly revealed slivers that even Layer 2 couldn't see.
 4. **Qualitative Supplement Algorithms:**
    - **Tiled 8×8 (GPU-Friendly):** Processes dirty 8×8 tiles in uniform batches.
    - **Center-First Priority Queue (Foveated):** Sorts dirty tiles by distance from the gaze center and fills the center first within a per-frame budget.
