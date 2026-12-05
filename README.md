@@ -1,8 +1,8 @@
-# 2.5D Snapshot & Warp Renderer (`snapsnwarp`)
+# 2.5D Snapshot & Warp Renderer
 
 An interactive, zero-dependency browser lab for exploring **temporal depth reprojection**, **disocclusion supplementing**, **tile-based rendering passes**, **foveated priority queues**, and **motion-adaptive fast-spin blur** ("tense bowstring" mode).
 
-## What Is This Project About?
+## About
 
 Most games brute-force render 100% of every frame from scratch, even when 90% of the screen barely changed. **Snapshot & Warp** makes modern temporal rendering techniques visible and touchable right in the browser:
 
