@@ -18,6 +18,7 @@
       </div>
       <div class="status-pills">
         <span id="shutterBadge" class="pill pill-idle">SHUTTER: READY</span>
+        <span id="spiderBadge" class="pill pill-idle">CACHE: KEYFRAME SNAP</span>
         <span id="ldiBadge" class="pill pill-idle">LDI: 1-LAYER</span>
         <span id="spinBadge" class="pill pill-idle">BOWSTRING: RELAXED</span>
       </div>
@@ -134,6 +135,21 @@
       </div>
     </section>
 
+    <!-- Live Frame-Time Pacing Graph (Stutter Monitor) -->
+    <section class="graph-card">
+      <div class="graph-header">
+        <div class="graph-title">
+          <strong>Frame-Time Pacing (Stutter Monitor)</strong>
+          <span class="graph-sub">Red spikes = Stop-The-World full snapshot hitches. Flip on <strong>Spider Mode</strong> to flatten them.</span>
+        </div>
+        <div class="graph-stats">
+          <span>Avg: <strong id="graphAvg" class="accent-cyan">0.0 ms</strong></span>
+          <span>Peak Spike: <strong id="graphPeak" class="accent-magenta">0.0 ms</strong></span>
+        </div>
+      </div>
+      <canvas id="graphCanvas"></canvas>
+    </section>
+
     <!-- Bottom Controls Dock (3 Columns) -->
     <section class="controls-dock">
       <!-- Column 1: Actions & Legend -->
@@ -163,6 +179,11 @@
       <!-- Column 2: Qualitative Architecture Toggles -->
       <div class="control-group">
         <h2>Qualitative Architecture</h2>
+
+        <label class="toggle-row spider-toggle">
+          <span><strong>Spider Mode (Rolling Cache)</strong> <small>(No snapshot stutter!)</small></span>
+          <input type="checkbox" id="chkSpider" />
+        </label>
 
         <label class="toggle-row highlight-toggle">
           <span><strong>2-Layer Ready-State LDI</strong> <small>(2× RAM, fewer raycasts)</small></span>

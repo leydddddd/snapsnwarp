@@ -40,8 +40,16 @@
   const shutterFlashRight = document.getElementById("shutterFlashRight");
 
   const shutterBadge = document.getElementById("shutterBadge");
+  const spiderBadge = document.getElementById("spiderBadge");
   const ldiBadge = document.getElementById("ldiBadge");
   const spinBadge = document.getElementById("spinBadge");
+
+  const graphCanvas = document.getElementById("graphCanvas");
+  const graphCtx = graphCanvas.getContext("2d");
+  graphCanvas.width = 560;
+  graphCanvas.height = 76;
+  const graphAvg = document.getElementById("graphAvg");
+  const graphPeak = document.getElementById("graphPeak");
 
   const leftTitle = document.getElementById("leftTitle");
   const selLeftMode = document.getElementById("selLeftMode");
@@ -72,6 +80,7 @@
   const btnPeekDemo = document.getElementById("btnPeekDemo");
   const btnFlickDemo = document.getElementById("btnFlickDemo");
 
+  const chkSpider = document.getElementById("chkSpider");
   const chkLdi = document.getElementById("chkLdi");
   const chkHighlight = document.getElementById("chkHighlight");
   const chkBowstring = document.getElementById("chkBowstring");
@@ -120,9 +129,16 @@
   const rColor = new Uint8ClampedArray(TOTAL_PIXELS * 4);
   const rDepth = new Float32Array(TOTAL_PIXELS);
   const rValid = new Uint8Array(TOTAL_PIXELS); // 0 = hole, 1 = L1 reused, 2 = L2 ready-state
+  const cleanStaticColor = new Uint8ClampedArray(TOTAL_PIXELS * 4); // Un-tinted static cache for Spider Mode
   const leftDepthBuf = new Float32Array(TOTAL_PIXELS);
   const dirtyTiles = new Uint8Array(TOTAL_TILES);
   const blurTemp = new Uint8ClampedArray(TOTAL_PIXELS * 4);
+
+  // Frame-time history for the live Stutter Monitor graph
+  const GRAPH_LEN = 140;
+  const frameHistory = new Float32Array(GRAPH_LEN);
+  let graphHead = 0;
+  let graphCount = 0;
 
   // Precomputed screen-space ray coordinates
   const ndcXTable = new Float32Array(W);
@@ -140,6 +156,8 @@
   const state = {
     leftMode: "warp-only", // "warp-only" | "full"
     algo: "tiled",         // "tiled" | "foveated" | "checkerboard" | "exact"
+    spiderMode: false,     // Rolling Cache Accumulation (eliminates Stop-The-World snapshot spikes!)
+    spiderCursor: 0,
     ldiEnabled: true,
     highlightSupp: true,
     bowstring: true,
@@ -817,7 +835,8 @@
       state.frameParity ^= 1;
       const cacheExpired = state.cacheMaxFrames < 120 && state.framesSinceSnap >= state.cacheMaxFrames;
 
-      if ((state.autoSnap && holeRatio >= state.snapThreshold) || cacheExpired) {
+      // In Spider Mode, we NEVER do a Stop-The-World full snapshot!
+      if (!state.spiderMode && ((state.autoSnap && holeRatio >= state.snapThreshold) || cacheExpired)) {
         takeSnapshot(basis);
         rightData.set(snap1Color);
         rDepth.set(snap1Depth);
@@ -826,38 +845,47 @@
         suppPixels = TOTAL_PIXELS;
         dirtyTileCount = TOTAL_TILES;
       } else {
-        // Composite Layer 1 + Layer 2 Ready-State into rightData
+        // Composite Layer 1 + Layer 2 Ready-State into rightData (and un-tinted cleanStaticColor)
         for (let i = 0; i < TOTAL_PIXELS; i++) {
           const i4 = i * 4;
           const v = rValid[i];
           if (v === 1) {
-            rightData[i4] = rColor[i4];
-            rightData[i4 + 1] = rColor[i4 + 1];
-            rightData[i4 + 2] = rColor[i4 + 2];
-            rightData[i4 + 3] = 255;
+            const cr = rColor[i4], cg = rColor[i4 + 1], cb = rColor[i4 + 2];
+            cleanStaticColor[i4] = cr; cleanStaticColor[i4 + 1] = cg; cleanStaticColor[i4 + 2] = cb; cleanStaticColor[i4 + 3] = 255;
+            rightData[i4] = cr; rightData[i4 + 1] = cg; rightData[i4 + 2] = cb; rightData[i4 + 3] = 255;
             l1Reused++;
           } else if (v === 2) {
+            const cr = rColor[i4], cg = rColor[i4 + 1], cb = rColor[i4 + 2];
+            cleanStaticColor[i4] = cr; cleanStaticColor[i4 + 1] = cg; cleanStaticColor[i4 + 2] = cb; cleanStaticColor[i4 + 3] = 255;
             if (state.highlightSupp) {
-              // Electric violet highlight for Ready-State Layer 2 surfaced from memory!
-              rightData[i4] = Math.min(255, (rColor[i4] * 0.5 + 88) | 0);
-              rightData[i4 + 1] = Math.min(255, (rColor[i4 + 1] * 0.5 + 58) | 0);
-              rightData[i4 + 2] = Math.min(255, (rColor[i4 + 2] * 0.5 + 140) | 0);
+              rightData[i4] = Math.min(255, (cr * 0.5 + 88) | 0);
+              rightData[i4 + 1] = Math.min(255, (cg * 0.5 + 58) | 0);
+              rightData[i4 + 2] = Math.min(255, (cb * 0.5 + 140) | 0);
               rightData[i4 + 3] = 255;
             } else {
-              rightData[i4] = rColor[i4];
-              rightData[i4 + 1] = rColor[i4 + 1];
-              rightData[i4 + 2] = rColor[i4 + 2];
-              rightData[i4 + 3] = 255;
+              rightData[i4] = cr; rightData[i4 + 1] = cg; rightData[i4 + 2] = cb; rightData[i4 + 3] = 255;
             }
             l2Surfaced++;
           } else {
-            // Queued/unfilled fallback if budget < 100%
-            rightData[i4] = 108;
-            rightData[i4 + 1] = 28;
-            rightData[i4 + 2] = 72;
-            rightData[i4 + 3] = 255;
+            cleanStaticColor[i4] = 88; cleanStaticColor[i4 + 1] = 128; cleanStaticColor[i4 + 2] = 178; cleanStaticColor[i4 + 3] = 255;
+            rightData[i4] = 108; rightData[i4 + 1] = 28; rightData[i4 + 2] = 72; rightData[i4 + 3] = 255;
           }
         }
+
+        // Helper to trace & write both cleanStaticColor and (optionally highlighted) rightData
+        const writeSupplementPixel = (px, py, idx) => {
+          const i4 = idx * 4;
+          rDepth[idx] = traceStaticPixel(basis, px, py, cleanStaticColor, i4);
+          const cr = cleanStaticColor[i4], cg = cleanStaticColor[i4 + 1], cb = cleanStaticColor[i4 + 2];
+          if (state.highlightSupp) {
+            rightData[i4] = (cr * 0.45 + 30) | 0;
+            rightData[i4 + 1] = Math.min(255, (cg * 0.45 + 145) | 0);
+            rightData[i4 + 2] = (cb * 0.45 + 95) | 0;
+          } else {
+            rightData[i4] = cr; rightData[i4 + 1] = cg; rightData[i4 + 2] = cb;
+          }
+          rightData[i4 + 3] = 255;
+        };
 
         // Supplement remaining missing pixels using selected algorithm
         if (state.algo === "tiled" || state.algo === "foveated") {
@@ -887,13 +915,7 @@
                 const px = x0 + dx;
                 const idx = row + px;
                 if (rValid[idx] === 0) {
-                  const i4 = idx * 4;
-                  rDepth[idx] = traceStaticPixel(basis, px, py, rightData, i4);
-                  if (state.highlightSupp) {
-                    rightData[i4] = (rightData[i4] * 0.45 + 30) | 0;
-                    rightData[i4 + 1] = Math.min(255, (rightData[i4 + 1] * 0.45 + 145) | 0);
-                    rightData[i4 + 2] = (rightData[i4 + 2] * 0.45 + 95) | 0;
-                  }
+                  writeSupplementPixel(px, py, idx);
                   suppPixels++;
                 }
               }
@@ -908,15 +930,13 @@
               if (rValid[idx] === 0) {
                 const i4 = idx * 4;
                 if (((px + py) & 1) === state.frameParity) {
-                  rDepth[idx] = traceStaticPixel(basis, px, py, rightData, i4);
-                  if (state.highlightSupp) {
-                    rightData[i4] = (rightData[i4] * 0.45 + 30) | 0;
-                    rightData[i4 + 1] = Math.min(255, (rightData[i4 + 1] * 0.45 + 145) | 0);
-                    rightData[i4 + 2] = (rightData[i4 + 2] * 0.45 + 95) | 0;
-                  }
+                  writeSupplementPixel(px, py, idx);
                   suppPixels++;
                 } else if (px > 0) {
                   const prev4 = i4 - 4;
+                  cleanStaticColor[i4] = cleanStaticColor[prev4];
+                  cleanStaticColor[i4 + 1] = cleanStaticColor[prev4 + 1];
+                  cleanStaticColor[i4 + 2] = cleanStaticColor[prev4 + 2];
                   rightData[i4] = rightData[prev4];
                   rightData[i4 + 1] = rightData[prev4 + 1];
                   rightData[i4 + 2] = rightData[prev4 + 2];
@@ -931,17 +951,43 @@
             for (let px = 0; px < W && suppPixels < maxSupp; px++) {
               const idx = row + px;
               if (rValid[idx] === 0) {
-                const i4 = idx * 4;
-                rDepth[idx] = traceStaticPixel(basis, px, py, rightData, i4);
-                if (state.highlightSupp) {
-                  rightData[i4] = (rightData[i4] * 0.45 + 30) | 0;
-                  rightData[i4 + 1] = Math.min(255, (rightData[i4 + 1] * 0.45 + 145) | 0);
-                  rightData[i4 + 2] = (rightData[i4 + 2] * 0.45 + 95) | 0;
-                }
+                writeSupplementPixel(px, py, idx);
                 suppPixels++;
               }
             }
           }
+        }
+
+        // SPIDER MODE: Rolling 1/16th tile refresh + Promote clean static frame back into cache!
+        if (state.spiderMode) {
+          const rollingBatch = Math.ceil(TOTAL_TILES / 16);
+          for (let k = 0; k < rollingBatch; k++) {
+            const tileIdx = (state.spiderCursor + k) % TOTAL_TILES;
+            const tx = tileIdx % TILES_X;
+            const ty = (tileIdx / TILES_X) | 0;
+            const x0 = tx * TILE_SIZE;
+            const y0 = ty * TILE_SIZE;
+            for (let dy = 0; dy < TILE_SIZE; dy++) {
+              const py = y0 + dy;
+              const row = py * W;
+              for (let dx = 0; dx < TILE_SIZE; dx++) {
+                const px = x0 + dx;
+                const idx = row + px;
+                const i4 = idx * 4;
+                rDepth[idx] = traceStaticPixel(basis, px, py, cleanStaticColor, i4);
+                rightData[i4] = cleanStaticColor[i4];
+                rightData[i4 + 1] = cleanStaticColor[i4 + 1];
+                rightData[i4 + 2] = cleanStaticColor[i4 + 2];
+                rightData[i4 + 3] = 255;
+              }
+            }
+          }
+          state.spiderCursor = (state.spiderCursor + rollingBatch) % TOTAL_TILES;
+
+          // Front legs grab new ground: promote clean static frame + depth into the rolling cache!
+          snap1Color.set(cleanStaticColor);
+          snap1Depth.set(rDepth);
+          snapCam = basis;
         }
       }
     }
@@ -953,6 +999,12 @@
     const rightMs = warpL1Ms + (performance.now() - tRightStart);
     state.smoothedLeftMs = state.smoothedLeftMs === 0 ? leftMs : state.smoothedLeftMs * 0.82 + leftMs * 0.18;
     state.smoothedRightMs = state.smoothedRightMs === 0 ? rightMs : state.smoothedRightMs * 0.82 + rightMs * 0.18;
+
+    // Record raw unsmoothed rightMs into the Stutter Monitor graph so spikes are clearly visible!
+    frameHistory[graphHead] = rightMs;
+    graphHead = (graphHead + 1) % GRAPH_LEN;
+    if (graphCount < GRAPH_LEN) graphCount++;
+    drawFrameGraph();
 
     leftCtx.putImageData(leftImage, 0, 0);
     rightCtx.putImageData(rightImage, 0, 0);
@@ -1003,6 +1055,54 @@
     cam.z = Math.max(-0.2, Math.min(7.5, cam.z));
   }
 
+  function drawFrameGraph() {
+    const gw = graphCanvas.width;
+    const gh = graphCanvas.height;
+    graphCtx.fillStyle = "#080c14";
+    graphCtx.fillRect(0, 0, gw, gh);
+
+    // Dynamic scale (at least 60ms ceiling so spikes stand out clearly)
+    let peak = 0;
+    let sum = 0;
+    for (let i = 0; i < graphCount; i++) {
+      const v = frameHistory[i];
+      if (v > peak) peak = v;
+      sum += v;
+    }
+    const maxScale = Math.max(60, peak * 1.15);
+
+    // 16.6ms (60 FPS) dashed reference line
+    const y60 = gh - (16.6 / maxScale) * (gh - 8) - 4;
+    graphCtx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+    graphCtx.setLineDash([4, 4]);
+    graphCtx.beginPath();
+    graphCtx.moveTo(0, y60);
+    graphCtx.lineTo(gw, y60);
+    graphCtx.stroke();
+    graphCtx.setLineDash([]);
+
+    // Draw frame-time bars oldest -> newest
+    const barW = gw / GRAPH_LEN;
+    for (let i = 0; i < graphCount; i++) {
+      const idx = (graphHead - graphCount + i + GRAPH_LEN) % GRAPH_LEN;
+      const ms = frameHistory[idx];
+      const h = Math.max(2, (ms / maxScale) * (gh - 8));
+      if (ms > 45) {
+        graphCtx.fillStyle = "#f43f8e"; // Red/magenta stutter spike!
+      } else if (ms > 22) {
+        graphCtx.fillStyle = "#fbbf24"; // Amber moderate frame
+      } else {
+        graphCtx.fillStyle = state.spiderMode ? "#34d399" : "#38bdf8"; // Smooth frame
+      }
+      graphCtx.fillRect(i * barW, gh - h, Math.max(1, barW - 1), h);
+    }
+
+    if (hudTick % 3 === 0 && graphCount > 0) {
+      graphAvg.textContent = `${(sum / graphCount).toFixed(1)} ms`;
+      graphPeak.textContent = `${peak.toFixed(1)} ms`;
+    }
+  }
+
   // =========================================================================
   // Telemetry & Badges
   // =========================================================================
@@ -1014,6 +1114,14 @@
         shutterBadge.textContent = "SHUTTER: READY";
         shutterBadge.className = "pill pill-idle";
       }
+    }
+
+    if (state.spiderMode) {
+      spiderBadge.textContent = "CACHE: SPIDER ROLLING";
+      spiderBadge.className = "pill pill-active-green";
+    } else {
+      spiderBadge.textContent = "CACHE: KEYFRAME SNAP";
+      spiderBadge.className = "pill pill-idle";
     }
 
     if (state.ldiEnabled) {
@@ -1152,6 +1260,13 @@
     state.peekDemo = false;
     btnPeekDemo.classList.remove("active-demo");
     btnFlickDemo.classList.add("active-demo");
+  });
+
+  chkSpider.addEventListener("change", () => {
+    state.spiderMode = chkSpider.checked;
+    if (!state.spiderMode) {
+      takeSnapshot(buildCameraBasis(cam));
+    }
   });
 
   chkLdi.addEventListener("change", () => {

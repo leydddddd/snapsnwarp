@@ -30,7 +30,8 @@ Most games brute-force render 100% of every frame from scratch, even when 90% of
    - **Flashlight Edge Sensitivity:** Tunes the depth-jump continuity threshold (strict seams vs. looser stretching with fewer rays).
    - **Auto-Snap Threshold:** Automatically snaps a fresh keyframe when missing/supplemented pixels exceed the chosen percentage.
 6. **"Tense Bowstring" Fast-Spin Mode:** Skips full 3D depth snapping during rapid 180° flicks, showing a cheap motion-blurred warp and snapping sharp 3D depth the instant the spin slows down.
-7. **Static vs. Live Dynamic Layer:** Renders a moving drone live on top of the frozen static snapshot with proper Z-buffer occlusion behind the half-wall.
+7. **Spider Mode (Rolling Cache Accumulation) + Stutter Monitor:** Eliminates "Stop-The-World" full-snapshot stutter spikes by promoting newly supplemented pixels directly back into the short-term cache and refreshing a rolling 1/16th slice of tiles each frame—visualized live on the **Frame-Time Pacing Graph**.
+8. **Static vs. Live Dynamic Layer:** Renders a moving drone live on top of the frozen static snapshot with proper Z-buffer occlusion behind the half-wall.
 
 ## Controls
 
