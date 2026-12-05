@@ -1,6 +1,15 @@
 # 2.5D Snapshot & Warp Renderer
 
+**[Try the Live Interactive Demo →](https://leydddddd.github.io/snapsnwarp/)**
+
 An interactive, zero-dependency browser lab for exploring **temporal depth reprojection**, **disocclusion supplementing**, **tile-based rendering passes**, **foveated priority queues**, and **motion-adaptive fast-spin blur** ("tense bowstring" mode).
+
+## Side-by-Side Preview (`Auto-Peek Half-Wall`)
+
+![Side-by-side comparison of Warp Only vs Snapshot + Supplement during Auto-Peek Half-Wall](assets/demo-comparison.gif)
+
+- **Left (`Warp Only`):** Reuses the saved 2.5D snapshot as the camera peeks around the half-wall—exposing raw **disocclusion holes** in magenta where the hidden tree trunk and background were occluded during the last snapshot.
+- **Right (`Snapshot + Supplement`):** Reuses the same warped pixels and **only renders the newly revealed slivers** (highlighted in green using 8×8 tiles), saving 80–95%+ of per-frame raycasts.
 
 ## About
 
