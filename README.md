@@ -1,4 +1,4 @@
-# 2.5D Snapshot & Warp Renderer
+# Snapshot & Warp Renderer
 
 **[Try the Live Interactive Demo →](https://leydddddd.github.io/snapsnwarp/)**
 
