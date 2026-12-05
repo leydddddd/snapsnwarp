@@ -1,0 +1,43 @@
+# 2.5D Snapshot & Warp Renderer (`snapsnwarp`)
+
+An interactive, zero-dependency browser lab for exploring **temporal depth reprojection**, **disocclusion supplementing**, **tile-based rendering passes**, **foveated priority queues**, and **motion-adaptive fast-spin blur** ("tense bowstring" mode).
+
+## What Is This Project About?
+
+Most games brute-force render 100% of every frame from scratch, even when 90% of the screen barely changed. **Snapshot & Warp** makes modern temporal rendering techniques visible and touchable right in the browser:
+
+1. **Shutter Snap (Color + Depth):** Captures a 2.5D snapshot of the static scene (a stone half-wall with a tree jutting out behind it) along with its linear depth buffer.
+2. **Depth Reprojection (Warp):** Shifts saved pixels into the new camera viewpoint using depth math—reusing 80–95%+ of the frame without re-rendering.
+3. **Disocclusion Supplementing:** Only renders newly revealed slivers behind foreground edges (like the tree trunk peeking out behind the half-wall).
+4. **Qualitative Supplement Algorithms:**
+   - **Tiled 8×8 (GPU-Friendly):** Processes dirty 8×8 tiles in uniform batches.
+   - **Center-First Priority Queue (Foveated):** Sorts dirty tiles by distance from the gaze center and fills the center first within a per-frame budget.
+   - **Checkerboard 50% Interlaced:** Supplements alternating pixels on even/odd frames.
+   - **Exact Per-Pixel:** Fills every missing pixel individually.
+5. **Quantitative Dials:**
+   - **Supplement Rate (Per-Frame Budget):** Caps how many dirty tiles/pixels are filled per frame.
+   - **Caching Rate (Snapshot Persistence):** Sets a maximum frame lifetime before refreshing the cached snapshot.
+   - **Flashlight Edge Sensitivity:** Tunes the depth-jump continuity threshold (strict seams vs. looser stretching with fewer rays).
+   - **Auto-Snap Threshold:** Automatically snaps a fresh keyframe when missing/supplemented pixels exceed the chosen percentage.
+6. **"Tense Bowstring" Fast-Spin Mode:** Skips full 3D depth snapping during rapid 180° flicks, showing a cheap motion-blurred warp and snapping sharp 3D depth the instant the spin slows down.
+7. **Static vs. Live Dynamic Layer:** Renders a moving drone live on top of the frozen static snapshot with proper Z-buffer occlusion behind the half-wall.
+
+## Controls
+
+- **Drag Mouse:** Look around / flick spin
+- **W / A / S / D** (or Arrow Keys): Move & strafe around the half-wall
+- **Space:** Manually trigger a fresh shutter snap
+- **Auto-Peek Half-Wall:** Automatically strafes side-to-side to reveal disocclusion slivers in real time
+- **Test 180° Spin:** Triggers a rapid whip-spin to test the "tense bowstring" blur and snap release
+
+## Running Locally
+
+No build tools or dependencies required—just open `index.html` in any modern browser, or run:
+
+```bash
+python -m http.server 8080
+```
+
+## Live Hosting (GitHub Pages)
+
+Go to **Settings → Pages** in this repository and set the source to the `main` branch (`/ (root)`).
